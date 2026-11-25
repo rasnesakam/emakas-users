@@ -31,6 +31,8 @@ public class TokenResponseDto {
     @JsonProperty("token_type")
     private String tokenType;
 
+    private String scope;
+
     @JsonProperty("id_token")
     private String idToken;
 

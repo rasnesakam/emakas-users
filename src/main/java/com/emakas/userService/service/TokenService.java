@@ -92,13 +92,16 @@ public class TokenService {
         // TODO: Implement creatint Id token
         // You need to create if SCOPE_OPENID provided. And provide other fields if
         // other scopes provided
-        return new IdToken();
+        return null;
     }
 
     // TODO: You may find persisted solution for db. Or I don't know
     public String createSignInToken(UserPrincipal userPrincipal, HttpServletRequest request) {
         Map<String, String> customClaims = new TreeMap<>();
-        customClaims.put("email", userPrincipal.getUsername());
+        customClaims.put("sub", userPrincipal.getUserId().toString());
+        if (userPrincipal.getEmail() != null) {
+            customClaims.put("email", userPrincipal.getEmail());
+        }
         customClaims.put("user_name", userPrincipal.getUsername());
         customClaims.put("session_fingerprint", RequestUtils.getRequestFingerPrint(request));
         return tokenManager.createCustomToken(customClaims);
@@ -113,11 +116,11 @@ public class TokenService {
     }
 
     public Optional<String> getUsernameFromToken(String token) {
-        return tokenManager.getTokenClaim(token, "sub", String.class);
+        return tokenManager.getTokenClaim(token, "user_name", String.class);
     }
 
     public Optional<String> getEmailFromToken(String token) {
-        return tokenManager.getTokenClaim(token, "sub", String.class);
+        return tokenManager.getTokenClaim(token, "email", String.class);
     }
 
     public Optional<Set<String>> getScopesFromToken(String token) {

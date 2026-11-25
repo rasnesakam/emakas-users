@@ -125,7 +125,7 @@ public class AuthFilter extends OncePerRequestFilter {
         userId.ifPresent(userPrincipal::setUserId);
         username.ifPresent(userPrincipal::setUsername);
         email.ifPresent(userPrincipal::setEmail);
-        scopes.ifPresent(userPrincipal::setAuthorities);
+        userPrincipal.setAuthorities(scopes.orElseGet(Set::of));
 
         return Optional.of(new JwtAuthentication(userPrincipal));
     }

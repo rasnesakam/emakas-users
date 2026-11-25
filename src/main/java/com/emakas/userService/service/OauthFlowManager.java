@@ -7,6 +7,7 @@ import com.emakas.userService.model.*;
 import com.emakas.userService.shared.Constants;
 import com.emakas.userService.shared.PkceOperationsManager;
 import com.emakas.userService.shared.enums.CodeChallengeMethod;
+import com.emakas.userService.shared.enums.TokenVerificationStatus;
 import jakarta.servlet.http.HttpServletRequest;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,8 +53,6 @@ public class OauthFlowManager {
      * @return token response that contains id tokens, access tokens and refresh
      *         tokens
      */
-    // TODO: bind refresh token with userlogin so when we recreate token with that
-    // refresh token, use that userlogin again.
     private ResponseEntity<TokenResponseDto> getTokenResponseFromUserLogin(UserLogin userLogin) {
         if (Instant.now().isAfter(Instant.ofEpochSecond(userLogin.getExpirationDateInSeconds())))
             return ResponseEntity.badRequest().build();
@@ -66,12 +65,12 @@ public class OauthFlowManager {
                 requestedClient);
         RefreshToken refreshToken = tokenService.createUserRefreshToken(userLogin);
         IdToken idToken = tokenService.createIdToken(loggedUser);
-        return getTokenResponseDtoResponseEntity(loggedUser, accessToken, refreshToken, idToken);
+        return getTokenResponseDtoResponseEntity(loggedUser, accessToken, tokenService.serializeToken(refreshToken), idToken);
     }
 
     @NonNull
     private ResponseEntity<TokenResponseDto> getTokenResponseDtoResponseEntity(User loggedUser, AccessToken accessToken,
-            RefreshToken refreshToken, IdToken idToken) {
+            String refreshToken, IdToken idToken) {
         long expiresAt = Duration.between(Instant.now(), Instant.ofEpochSecond(accessToken.getExp())).toSeconds();
         TokenResponseDto dto = new TokenResponseDto();
         dto.setUsername(loggedUser.getUserName());
@@ -79,8 +78,9 @@ public class OauthFlowManager {
         dto.setSurname(loggedUser.getSurname());
         dto.setEmail(loggedUser.getEmail());
         dto.setAccessToken(tokenService.serializeToken(accessToken));
+        dto.setScope(String.join(" ", accessToken.getScope()));
         dto.setExpiresIn(expiresAt);
-        dto.setRefreshToken(tokenService.serializeToken(refreshToken));
+        dto.setRefreshToken(refreshToken);
         dto.setTokenType(Constants.BEARER_TOKEN);
         if (idToken != null)
             dto.setIdToken(tokenService.serializeToken(idToken));
@@ -115,6 +115,8 @@ public class OauthFlowManager {
     }
 
     public ResponseEntity<TokenResponseDto> handleRefreshTokenFlow(String refreshToken, HttpServletRequest request) {
+        if (refreshToken == null || tokenService.verifyToken(refreshToken) != TokenVerificationStatus.SUCCESS)
+            return ResponseEntity.badRequest().build();
         Optional<RefreshToken> tokenInput = tokenService.parseTokenAsRefreshToken(refreshToken);
         if (tokenInput.isPresent()) {
             RefreshToken token = tokenInput.get();
@@ -130,12 +132,11 @@ public class OauthFlowManager {
                 UserLogin userLogin = userLoginValue.get();
                 User user = userLogin.getLoggedUser();
                 String[] audiences = userLogin.getAuthorizedAudiences().toArray(new String[0]);
-                String[] scopes = userLogin.getAuthorizedScopes().toArray(new String[0]);
+                String[] scopes = userPermissionService.modifyScopesByUserPrivillage(user, userLogin.getAuthorizedScopes());
                 AccessToken newAccessToken = tokenService.createUserAccessToken(user, audiences, scopes,
                         userLogin.getRequestedClient());
-                RefreshToken newRefreshToken = tokenService.createUserRefreshToken(userLogin);
                 IdToken idToken = tokenService.createIdToken(user);
-                return getTokenResponseDtoResponseEntity(user, newAccessToken, newRefreshToken, idToken);
+                return getTokenResponseDtoResponseEntity(user, newAccessToken, refreshToken, idToken);
             }
 
         }
@@ -156,6 +157,7 @@ public class OauthFlowManager {
                 TokenResponseDto tokenResponseDto = new TokenResponseDto();
                 tokenResponseDto.setName(app.getName());
                 tokenResponseDto.setAccessToken(tokenService.serializeToken(applicationAccessToken));
+                tokenResponseDto.setScope(String.join(" ", applicationAccessToken.getScope()));
                 tokenResponseDto.setExpiresIn(Duration
                         .between(Instant.now(), Instant.ofEpochSecond(applicationAccessToken.getExp())).toSeconds());
                 tokenResponseDto.setRefreshToken(tokenService.serializeToken(applicationRefreshToken));

@@ -82,8 +82,7 @@ public class TokenManager implements Serializable {
         accessToken.setClient(client);
         if (audiences != null && audiences.length > 0)
             accessToken.setAud(Set.of(audiences));
-        if (scopes != null && scopes.length > 0)
-            accessToken.setScope(Set.of(scopes));
+        accessToken.setScope(scopes == null ? Set.of() : Set.of(scopes));
         return accessToken;
     }
 
@@ -95,11 +94,10 @@ public class TokenManager implements Serializable {
         return createAccessToken(application.getId(), PrincipalType.APP, application, audiences, scopes);
     }
 
-    // TODO: Should I use UserLogin or LoginSession?
     public RefreshToken createRefreshToken(UserLogin userLogin) {
         RefreshToken refreshToken = new RefreshToken();
         setupBaseToken(refreshToken, Instant.now().plus(refreshTokenExpiresAt, ChronoUnit.DAYS).getEpochSecond());
-        // TODO: fill out missing fields
+        refreshToken.setUserLogin(userLogin);
         return refreshToken;
     }
 
@@ -112,6 +110,7 @@ public class TokenManager implements Serializable {
 
     public String createCustomToken(Map<String, String> additionalClaims) {
         Token token = new Token();
+        token.setJti(UUID.randomUUID());
         setupBaseToken(token, Instant.now().plus(accessTokenExpiresAt, ChronoUnit.SECONDS).getEpochSecond());
         JWTCreator.Builder builder = getTokenBuilder(token);
         additionalClaims.forEach(builder::withClaim);
@@ -128,6 +127,7 @@ public class TokenManager implements Serializable {
 
     public String serializeAccessToken(AccessToken accessToken) {
         JWTCreator.Builder builder = getTokenBuilder(accessToken);
+        builder.withSubject(accessToken.getSub());
         builder.withAudience(accessToken.getAud().toArray(String[]::new));
         builder.withClaim(Constants.JwtClaims.AccessTokenClaims.SCOPE, accessToken.getScope().stream().toList());
         builder.withClaim(Constants.JwtClaims.AccessTokenClaims.PRINCIPAL_TYPE,

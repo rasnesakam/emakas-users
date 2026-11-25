@@ -1,4 +1,4 @@
-import {/*FormEvent,*/ useEffect, useState} from "react";
+import {type FormEvent, useEffect, useState} from "react";
 import {useSearchParams} from "react-router";
 // import {LoginCredentials} from "@models/Auth.ts";
 // import {authorize, login} from "@services/auth";
@@ -20,6 +20,25 @@ export function LoginPage(){
     const [/*appInfo*/, setAppInfo] = useState<Application | undefined>(undefined);
     const [shouldPasswordVisible, setShouldPasswordVisible] = useState<boolean>(false);
     const [loadingState, /*setLoadingState*/] = useState<boolean>(false);
+    const [submitError, setSubmitError] = useState("");
+
+    async function submitLogin(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const csrfField = form.elements.namedItem("_csrf") as HTMLInputElement;
+        try {
+            if (!getCookie("XSRF-TOKEN")) {
+                const response = await fetch(window.location.pathname, {cache: "no-store"});
+                if (!response.ok) throw new Error("Login page request failed");
+            }
+            const csrfToken = getCookie("XSRF-TOKEN");
+            if (!csrfToken) throw new Error("CSRF cookie is missing");
+            csrfField.value = csrfToken;
+            form.submit();
+        } catch {
+            setSubmitError("Güvenlik doğrulaması yenilenemedi. Sayfayı yenileyip tekrar deneyin.");
+        }
+    }
 
     useEffect(() => {
         try {
@@ -63,8 +82,9 @@ export function LoginPage(){
                     }
                 </div>
                 <div>
-                    <form method="POST" action="/api/auth/sign-in" className="flex flex-col space-between">
-                        <input type="hidden" name="_csrf" value={getCookie("XSRF-TOKEN")}/>
+                    <form method="POST" action="/api/auth/sign-in" onSubmit={submitLogin} className="flex flex-col space-between">
+                        <input type="hidden" name="_csrf"/>
+                        {submitError && <p role="alert" className="text-red-500">{submitError}</p>}
                         <input type="hidden" name="continue_uri" value={urlSearch.get("continue") ?? ""}/>
                         <div className="w-full my-2 border-b text-black">
                             <Input type={"text"} name={"username"} placeholder={"Kullanıcı Adı"}/>
