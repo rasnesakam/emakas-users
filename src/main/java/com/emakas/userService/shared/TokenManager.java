@@ -101,10 +101,18 @@ public class TokenManager implements Serializable {
         return refreshToken;
     }
 
-    public IdToken createIdToken(User user) {
+    public IdToken createIdToken(UserLogin userLogin, String oidcIssuer) {
         IdToken idToken = new IdToken();
         setupBaseToken(idToken, Instant.now().plus(idTokenExpiresAt, ChronoUnit.SECONDS).getEpochSecond());
-        // TODO: fill out missing fields
+        idToken.setIss(oidcIssuer);
+        idToken.setJti(UUID.randomUUID());
+        idToken.setSub(userLogin.getLoggedUser().getId().toString());
+        UUID clientId = userLogin.getRequestedClient().getId();
+        idToken.setClientId(clientId);
+        idToken.setAud(Set.of(clientId.toString()));
+        if (userLogin.getRelatedSession() != null) {
+            idToken.setNonce(userLogin.getRelatedSession().getNonce());
+        }
         return idToken;
     }
 
@@ -144,8 +152,13 @@ public class TokenManager implements Serializable {
     }
 
     public String serializeIdToken(IdToken idToken) {
-        JWTCreator.Builder builder = getTokenBuilder(idToken);
-        // TODO: implement the fields you added here.
+        JWTCreator.Builder builder = getTokenBuilder(idToken)
+                .withKeyId(Constants.OIDC_SIGNING_KEY_ID)
+                .withSubject(idToken.getSub())
+                .withAudience(idToken.getAud().toArray(String[]::new));
+        if (idToken.getNonce() != null) {
+            builder.withClaim("nonce", idToken.getNonce());
+        }
         return builder.sign(ALGORITHM);
     }
 
