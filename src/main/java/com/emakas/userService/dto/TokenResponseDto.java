@@ -1,5 +1,6 @@
 package com.emakas.userService.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -33,6 +34,7 @@ public class TokenResponseDto {
 
     private String scope;
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonProperty("id_token")
     private String idToken;
 

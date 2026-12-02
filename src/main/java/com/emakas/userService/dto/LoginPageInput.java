@@ -16,6 +16,7 @@ public class LoginPageInput {
     private UUID clientId;
     private String redirectUri;
     private String scope;
+    private String nonce;
     private String state;
     private String codeChallenge;
     private String codeChallengeMethodString;
