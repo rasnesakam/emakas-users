@@ -29,6 +29,9 @@ public class LoginSession extends BaseEntity {
     private String redirectUri;
 
     @Column
+    private String nonce;
+
+    @Column
     private String state; // Client'tan gelen CSRF koruma anahtarı
 
     @Column
