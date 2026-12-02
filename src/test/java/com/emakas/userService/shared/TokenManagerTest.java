@@ -3,6 +3,11 @@ package com.emakas.userService.shared;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.auth0.jwt.interfaces.DecodedJWT;
+import com.emakas.userService.model.Application;
+import com.emakas.userService.model.LoginSession;
+import com.emakas.userService.model.User;
+import com.emakas.userService.model.UserLogin;
 import com.emakas.userService.shared.enums.TokenVerificationStatus;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -12,6 +17,7 @@ import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
@@ -51,6 +57,33 @@ class TokenManagerTest {
 
         assertEquals(TokenVerificationStatus.SUCCESS,
                 tokenManager.verifyJwtToken(token, new String[]{AUDIENCE}, new String[]{SCOPE}));
+    }
+
+    @Test
+    void signsIdTokenForTheLoginClientAndPreservesNonce() {
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        Application client = new Application();
+        client.setId(UUID.randomUUID());
+        LoginSession session = new LoginSession();
+        session.setNonce("client-nonce");
+        UserLogin login = new UserLogin();
+        login.setLoggedUser(user);
+        login.setRequestedClient(client);
+        login.setRelatedSession(session);
+        String issuer = ISSUER + "/tenant";
+
+        String jwt = tokenManager.serializeIdToken(tokenManager.createIdToken(login, issuer));
+        DecodedJWT verified = JWT.require(signingAlgorithm)
+                .withIssuer(issuer)
+                .withAudience(client.getId().toString())
+                .withSubject(user.getId().toString())
+                .withClaim("nonce", "client-nonce")
+                .withClaimPresence("exp")
+                .withClaimPresence("iat")
+                .build().verify(jwt);
+
+        assertEquals(Constants.OIDC_SIGNING_KEY_ID, verified.getKeyId());
     }
 
     @Test
