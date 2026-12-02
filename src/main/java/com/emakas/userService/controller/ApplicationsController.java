@@ -1,5 +1,11 @@
 package com.emakas.userService.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.emakas.userService.dto.ApplicationDto;
 import com.emakas.userService.dto.Response;
 import com.emakas.userService.mappers.ApplicationDtoMapper;
@@ -9,8 +15,6 @@ import com.emakas.userService.model.User;
 import com.emakas.userService.service.ApplicationService;
 import com.emakas.userService.shared.SecurityContextManager;
 import com.emakas.userService.shared.TokenManager;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -27,6 +31,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/apps")
+@Tag(name = "Applications")
 public class ApplicationsController {
     private final ApplicationService applicationService;
     private final ApplicationDtoMapper applicationDtoMapper;
@@ -43,7 +48,17 @@ public class ApplicationsController {
         this.securityContextManager = securityContextManager;
     }
 
-    @Operation(summary = "Register new application", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(
+        summary = "Register an application",
+        description = "Registers the application under the current user's tenant. Requires self:write permission on the application resource.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Registered application"),
+            @ApiResponse(responseCode = "401",
+                    description = "User's tenant was not found")
+        }
+    )
     @PostMapping("register")
     @PreAuthorize("hasPermission(#RSC_APPS, 'self:write')")
     public ResponseEntity<Response<ApplicationDto>> createApplication(@RequestBody ApplicationDto applicationDto) {
@@ -56,7 +71,17 @@ public class ApplicationsController {
         return ResponseEntity.ok(Response.of(applicationDtoMapper.toApplicationDto(app)));
     }
 
-    @Operation(summary = "Generate secret key for app", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(
+        summary = "Generate a client secret",
+        description = "Generates and returns a client secret for the application identified by client_id. Requires global:write permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Generated client secret"),
+            @ApiResponse(responseCode = "404",
+                    description = "Application was not found")
+        }
+    )
     @GetMapping("generate-secret")
     @PreAuthorize("hasPermission(#RSC_APPS, 'global:write')")
     public ResponseEntity<Response<String>> generateSecretKey(@RequestParam(name = "client_id") UUID clientId){
@@ -67,7 +92,19 @@ public class ApplicationsController {
         }).orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).body(Response.of("Applicaion not found.")));
     }
 
-    @Operation(summary = "Delete existing application", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(
+        summary = "Look up an application through the deletion route",
+        description = "Looks up an application by id and returns its DTO if found. The current method only reads the application. "
+                + "Requires self:delete permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Application found"),
+            @ApiResponse(responseCode = "404",
+                    description = "Application was not found",
+                    content = @Content)
+        }
+    )
     @DeleteMapping("delete")
     @PreAuthorize("hasPermission(#RSC_APPS, 'self:delete')")
     public ResponseEntity<ApplicationDto> deleteApplication(@RequestParam(name = "id") UUID appId) {
@@ -76,7 +113,17 @@ public class ApplicationsController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    @Operation(summary = "Get registered applications", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(
+        summary = "List tenant applications",
+        description = "Lists applications registered under the current tenant. Requires self:read permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Tenant applications"),
+            @ApiResponse(responseCode = "401",
+                    description = "Current tenant was not found")
+        }
+    )
     @GetMapping("/")
     @PreAuthorize("hasPermission(#RSC_APPS, 'self:read')")
     public ResponseEntity<Collection<ApplicationDto>> getApplications() {
@@ -87,6 +134,18 @@ public class ApplicationsController {
         return ResponseEntity.ok(applicationDtos);
     }
 
+    @Operation(
+        summary = "Verify application details",
+        description = "Looks up the application by client_id and compares its registered callback URL "
+                + "with the URL-decoded redirect_uri.",
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Application with a matching callback URL"),
+            @ApiResponse(responseCode = "404",
+                    description = "Application was not found or the callback URL did not match",
+                    content = @Content)
+        }
+    )
     @GetMapping("info")
     public ResponseEntity<ApplicationDto> getApplicationInfo(@RequestParam(name="client_id") UUID clientId, @RequestParam(name = "redirect_uri") String redirectUri) {
         String decodedUri = URLDecoder.decode(redirectUri, StandardCharsets.UTF_8);
@@ -98,7 +157,17 @@ public class ApplicationsController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    @Operation(summary = "Get First Party Application", security = @SecurityRequirement(name = "X-CSRF-TOKEN"))
+    @Operation(
+        summary = "Get the first-party application",
+        description = "Finds the OAuth client for the admin UI using the URI configured in app.domain.",
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "First-party application"),
+            @ApiResponse(responseCode = "404",
+                    description = "Application was not found",
+                    content = @Content)
+        }
+    )
     @GetMapping("self")
     public ResponseEntity<ApplicationDto> getSelfApplication() {
         Optional<Application> application = applicationService.getByUri(appDomainName);

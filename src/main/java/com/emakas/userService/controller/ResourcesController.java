@@ -1,5 +1,11 @@
 package com.emakas.userService.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.emakas.userService.dto.ResourceDto;
 import com.emakas.userService.dto.Response;
 import com.emakas.userService.mappers.ResourceDtoMapper;
@@ -20,6 +26,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/resources")
+@Tag(name = "Resources")
 public class ResourcesController {
 
     private final SecurityContextManager securityContextManager;
@@ -34,6 +41,18 @@ public class ResourcesController {
         this.resourceDtoMapper = resourceDtoMapper;
     }
 
+    @Operation(
+        summary = "List resources accessible to the user",
+        description = "Returns the distinct resources associated with the current user's permission records. Requires self:read permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Resources accessible to the user"),
+            @ApiResponse(responseCode = "400",
+                    description = "Current user was not found",
+                    content = @Content)
+        }
+    )
     @GetMapping("available")
     @PreAuthorize("hasPermission(#RSC_RESOURCES, 'self:read')")
     public ResponseEntity<Collection<ResourceDto>> getAvailableResources() {
@@ -46,12 +65,30 @@ public class ResourcesController {
         }).orElse(ResponseEntity.badRequest().build());
     }
 
+    @Operation(
+        summary = "List all resources",
+        description = "Returns registered resources as DTOs. Requires global:read permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Registered resources")
+        }
+    )
     @GetMapping("all")
     @PreAuthorize("hasPermission(#RSC_RESOURCES, 'global:read')")
     public ResponseEntity<Collection<ResourceDto>> getAllResources(){
         return ResponseEntity.ok(resourceService.getAll().parallelStream().map(resourceDtoMapper::toResourceDto).collect(Collectors.toList()));
     }
 
+    @Operation(
+        summary = "Save a resource",
+        description = "Saves the resource in the request body and returns its DTO. Requires self:write permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Saved resource")
+        }
+    )
     @PostMapping("save")
     @PreAuthorize("hasPermission(#RSC_RESOURCES, 'self:write')")
     public ResponseEntity<Response<ResourceDto>> save(@RequestBody ResourceDto resourceDto) {
@@ -60,6 +97,17 @@ public class ResourcesController {
         return ResponseEntity.ok(Response.of(resourceDtoMapper.toResourceDto(savedResource)));
     }
 
+    @Operation(
+        summary = "Delete a resource",
+        description = "Deletes the resource identified by resource_id and returns its DTO. Requires global:write permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Resource deleted"),
+            @ApiResponse(responseCode = "404",
+                    description = "Resource was not found")
+        }
+    )
     @DeleteMapping("delete")
     @PreAuthorize("hasPermission(#RSC_RESOURCES, 'global:write')")
     public ResponseEntity<Response<ResourceDto>> deleteResource(@RequestParam(name = "resource_id") UUID resourceId) {
@@ -69,6 +117,17 @@ public class ResourcesController {
         }).orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).body(Response.of("Resource not found")));
     }
 
+    @Operation(
+        summary = "Generate a resource secret",
+        description = "Generates and returns a client secret for the resource identified by resource_id. Requires global:write permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Generated resource secret"),
+            @ApiResponse(responseCode = "404",
+                    description = "Resource was not found")
+        }
+    )
     @PostMapping("generate-secret")
     @PreAuthorize("hasPermission(#RSC_RESOURCES, 'global:write')")
     public ResponseEntity<Response<String>> generateResourceSecret(@RequestParam(name = "resource_id") UUID resourceId) {

@@ -1,13 +1,18 @@
 package com.emakas.userService.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.emakas.userService.cmdRunner.InitializeRootVariables;
 import com.emakas.userService.dto.ResourcePermissionDto;
 import com.emakas.userService.dto.Response;
 import com.emakas.userService.mappers.ResourcePermissionDtoMapper;
 import com.emakas.userService.model.ResourcePermission;
 import com.emakas.userService.service.ResourcePermissionService;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -23,6 +28,7 @@ import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/resource-permissions")
+@Tag(name = "ResourcePermissions")
 public class ResourcePermissionsController {
 
     private final Logger logger = LoggerFactory.getLogger(InitializeRootVariables .class);
@@ -35,7 +41,21 @@ public class ResourcePermissionsController {
         this.mapper = mapper;
     }
 
-    @Operation(summary = "Assign New Resource Permission", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(
+        summary = "Assign a resource permission",
+        description = "Saves a permission for a user, team, or application on a resource and returns "
+                + "the Location header. Requires global:write permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "201",
+                    description = "Resource permission created",
+                    headers = {@Header(name = "Location", description = "Redirect URL")}),
+            @ApiResponse(responseCode = "400",
+                    description = "Permission is invalid or could not be created"),
+            @ApiResponse(responseCode = "500",
+                    description = "Concurrent update failed")
+        }
+    )
     @PostMapping("assign")
     @PreAuthorize("hasPermission(#RSC_PERMISSIONS, 'global:write')")
     public ResponseEntity<Response<ResourcePermissionDto>> registerPermission(@RequestBody ResourcePermissionDto resourcePermissionDto) {
@@ -61,7 +81,15 @@ public class ResourcePermissionsController {
         }
     }
 
-    @Operation(summary = "Get All resource permissions", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(
+        summary = "List all resource permissions",
+        description = "Lists the system's resource permissions as DTOs. Requires global:read permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Resource permissions")
+        }
+    )
     @GetMapping("all")
     @PreAuthorize("hasPermission(#RSC_PERMISSIONS, 'global:read')")
     public ResponseEntity<Collection<ResourcePermissionDto>> getAllPermissions() {

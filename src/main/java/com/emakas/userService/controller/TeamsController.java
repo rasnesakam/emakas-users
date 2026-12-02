@@ -1,5 +1,12 @@
 package com.emakas.userService.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import com.emakas.userService.auth.JwtAuthentication;
 import com.emakas.userService.domain.auth.UserPrincipal;
 import com.emakas.userService.dto.Response;
@@ -12,8 +19,6 @@ import com.emakas.userService.service.TeamService;
 import com.emakas.userService.service.UserService;
 import com.emakas.userService.shared.SecurityContextManager;
 import com.emakas.userService.shared.TokenManager;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +39,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/teams")
+@Tag(name = "Teams")
 public class TeamsController {
     private final TeamService teamService;
     private final TeamsDtoMapper teamsDtoMapper;
@@ -51,8 +57,22 @@ public class TeamsController {
         this.securityContextManager = securityContextManager;
     }
 
-    @Operation(summary = "Create new team", security = @SecurityRequirement(name = "bearerAuth"))
     @PreAuthorize("hasPermission(#RSC_TEAMS,'self:write')")
+    @Operation(
+        summary = "Create a team",
+        description = "Sets the current user as the team leader, saves the team, and returns the Location header. "
+                + "Requires self:write permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "201",
+                    description = "Team created",
+                    headers = {@Header(name = "Location", description = "Redirect URL")}),
+            @ApiResponse(responseCode = "400",
+                    description = "Invalid team data"),
+            @ApiResponse(responseCode = "500",
+                    description = "Concurrent update failed")
+        }
+    )
     @PostMapping("/new")
     public ResponseEntity<Response<TeamReadDto>> createNewTeam(@RequestBody TeamWriteDto teamWriteDto) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -82,8 +102,19 @@ public class TeamsController {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Response.of("Try with valid token"));
     }
 
-    @Operation(summary = "Get the teams that you ownded", security = @SecurityRequirement(name = "bearerAuth"))
     @PreAuthorize("hasPermission(#RSC_TEAMS,'self:read')")
+    @Operation(
+        summary = "List teams owned by the user",
+        description = "Lists teams owned by the user identified in the JWT. Requires self:read permission.",
+        security = @SecurityRequirement(name = "bearerAuth"),
+        responses = {
+            @ApiResponse(responseCode = "200",
+                    description = "Teams owned by the user"),
+            @ApiResponse(responseCode = "401",
+                    description = "Identity was not found in the JWT",
+                    content = @Content)
+        }
+    )
     @GetMapping("/owned")
     public ResponseEntity<Collection<TeamReadDto>> getOwnedTeams(){
         SecurityContext securityContext = SecurityContextHolder.getContext();
