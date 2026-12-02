@@ -115,7 +115,7 @@ public class AuthorizeFlowService {
         LoginSession loginSession = new LoginSession(
                 application.get(), Set.of(loginPageInput.getScope().split(Constants.Chars.ONE_SPACE)),
                 Set.of(loginPageInput.getClientId().toString()),
-                loginPageInput.getRedirectUri(), loginPageInput.getState(), loginPageInput.getResponseType(),
+                loginPageInput.getRedirectUri(), loginPageInput.getNonce(), loginPageInput.getState(), loginPageInput.getResponseType(),
                 loginPageInput.getCodeChallenge(),
                 loginPageInput.getCodeChallengeMethodString(), Duration.ofMinutes(10).toMillis());
 

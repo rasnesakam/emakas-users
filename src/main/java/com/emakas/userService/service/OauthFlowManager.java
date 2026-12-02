@@ -34,16 +34,18 @@ public class OauthFlowManager {
     private final ApplicationService applicationService;
     private final ClientCredentialsService clientCredentialsService;
     private final UserPermissionService userPermissionService;
+    private final OidcDiscoveryService oidcDiscoveryService;
 
     @Autowired
     public OauthFlowManager(UserLoginService userLoginService, TokenService tokenService,
             ApplicationService applicationService, ClientCredentialsService clientCredentialsService,
-            UserPermissionService userPermissionService) {
+            UserPermissionService userPermissionService, OidcDiscoveryService oidcDiscoveryService) {
         this.userLoginService = userLoginService;
         this.tokenService = tokenService;
         this.applicationService = applicationService;
         this.clientCredentialsService = clientCredentialsService;
         this.userPermissionService = userPermissionService;
+        this.oidcDiscoveryService = oidcDiscoveryService;
     }
 
     /**
@@ -64,7 +66,11 @@ public class OauthFlowManager {
                 userPermissionService.modifyScopesByUserPrivillage(loggedUser, userLogin.getAuthorizedScopes()),
                 requestedClient);
         RefreshToken refreshToken = tokenService.createUserRefreshToken(userLogin);
-        IdToken idToken = tokenService.createIdToken(loggedUser);
+        IdToken idToken = null;
+        if (userLogin.getAuthorizedScopes().contains(Constants.SCOPE_OPENID)) {
+            String oidcIssuer = oidcDiscoveryService.issuerForTenant(requestedClient.getTenant().getId().toString());
+            idToken = tokenService.createIdToken(userLogin, oidcIssuer);
+        }
         return getTokenResponseDtoResponseEntity(loggedUser, accessToken, tokenService.serializeToken(refreshToken), idToken);
     }
 
@@ -108,7 +114,8 @@ public class OauthFlowManager {
         if (applicationValue.isPresent() && clientCredential.isPresent()
                 && applicationValue.get().getRedirectUri().equals(redirectUri)) {
             Optional<UserLogin> userLogin = userLoginService.getUserLoginByGrant(grant);
-            return userLogin.map(this::getTokenResponseFromUserLogin)
+            return userLogin.filter(login -> clientId.equals(login.getRequestedClient().getId()))
+                    .map(this::getTokenResponseFromUserLogin)
                     .orElseGet(() -> ResponseEntity.notFound().build());
         }
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -135,8 +142,7 @@ public class OauthFlowManager {
                 String[] scopes = userPermissionService.modifyScopesByUserPrivillage(user, userLogin.getAuthorizedScopes());
                 AccessToken newAccessToken = tokenService.createUserAccessToken(user, audiences, scopes,
                         userLogin.getRequestedClient());
-                IdToken idToken = tokenService.createIdToken(user);
-                return getTokenResponseDtoResponseEntity(user, newAccessToken, refreshToken, idToken);
+                return getTokenResponseDtoResponseEntity(user, newAccessToken, refreshToken, null);
             }
 
         }
@@ -171,7 +177,7 @@ public class OauthFlowManager {
         if (userLoginValue.isPresent()) {
             UserLogin userlogin = userLoginValue.get();
             Optional<Application> applicationValue = applicationService.getById(clientId);
-            if (applicationValue.isPresent()) {
+            if (applicationValue.isPresent() && clientId.equals(userlogin.getRequestedClient().getId())) {
                 String codeChallenge = userlogin.getCodeChallenge();
                 CodeChallengeMethod challengeMethod = userlogin.getCodeChallengeMethod();
                 if (PkceOperationsManager.checkCodeChallenge(codeChallenge, codeVerifier, challengeMethod)) {

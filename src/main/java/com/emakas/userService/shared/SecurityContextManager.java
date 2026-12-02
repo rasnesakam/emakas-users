@@ -1,18 +1,16 @@
 package com.emakas.userService.shared;
 
+import java.util.Optional;
+
 import com.emakas.userService.auth.JwtAuthentication;
 import com.emakas.userService.domain.auth.UserPrincipal;
-import com.emakas.userService.dto.Response;
 import com.emakas.userService.model.Tenant;
 import com.emakas.userService.model.User;
 import com.emakas.userService.service.UserService;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-
-import java.util.Optional;
 
 @Component
 public class SecurityContextManager {
@@ -22,7 +20,6 @@ public class SecurityContextManager {
     public SecurityContextManager(UserService userService) {
         this.userService = userService;
     }
-
 
     public Optional<Tenant> getCurrentTenant() {
         Optional<User> currentUser = this.getCurrentUser();

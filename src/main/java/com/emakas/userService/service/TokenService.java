@@ -88,11 +88,8 @@ public class TokenService {
         return new RefreshToken();
     }
 
-    public IdToken createIdToken(User user) {
-        // TODO: Implement creatint Id token
-        // You need to create if SCOPE_OPENID provided. And provide other fields if
-        // other scopes provided
-        return null;
+    public IdToken createIdToken(UserLogin userLogin, String oidcIssuer) {
+        return tokenManager.createIdToken(userLogin, oidcIssuer);
     }
 
     // TODO: You may find persisted solution for db. Or I don't know

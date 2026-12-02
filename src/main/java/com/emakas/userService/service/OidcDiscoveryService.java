@@ -6,6 +6,7 @@ import com.emakas.userService.dto.JwksItemDto;
 import com.emakas.userService.dto.OpenIdConfigDto;
 import com.emakas.userService.model.Resource;
 import com.emakas.userService.model.ResourcePermission;
+import com.emakas.userService.shared.Constants;
 import com.emakas.userService.shared.RsaKeyFactory;
 import com.emakas.userService.shared.enums.AccessModifier;
 import com.emakas.userService.shared.enums.PermissionScope;
@@ -32,14 +33,16 @@ public class OidcDiscoveryService {
         this.rsaKeyFactory = rsaKeyFactory;
     }
 
+    public String issuerForTenant(String tenantId) {
+        return oidcConfig.getBaseUrl() + "/" + tenantId;
+    }
+
     public OpenIdConfigDto getConfigurationForTenant(String tenantId) {
-        // Multi-tenancy standardı gereği dinamik issuer adresi oluşturuyoruz
-        String dynamicIssuer = oidcConfig.getBaseUrl() + "/" + tenantId;
 
         OpenIdConfigDto dto = new OpenIdConfigDto();
-        dto.setIssuer(dynamicIssuer);
-        dto.setAuthorizationEndpoint(oidcConfig.getBaseUrl() + "/api/oauth2/authorize");
-        dto.setTokenEndpoint(oidcConfig.getBaseUrl() + "/api/oauth/token");
+        dto.setIssuer(issuerForTenant(tenantId));
+        dto.setAuthorizationEndpoint(oidcConfig.getBaseUrl() + "/oauth2/authorize");
+        dto.setTokenEndpoint(oidcConfig.getBaseUrl() + "/api/token/");
         dto.setUserinfoEndpoint(oidcConfig.getBaseUrl() + "/api/user/profile");
         dto.setJwksUri(oidcConfig.getBaseUrl() + "/.well-known/jwks.json");
 
@@ -63,7 +66,7 @@ public class OidcDiscoveryService {
         item.setAlg("RS256");
         item.setKty("RSA");
         item.setUse("sig");
-        item.setKid("key-2026-01");
+        item.setKid(Constants.OIDC_SIGNING_KEY_ID);
         item.setE(base64Url(publicKey.getPublicExponent()));
         item.setN(base64Url(publicKey.getModulus()));
 
@@ -90,6 +93,10 @@ public class OidcDiscoveryService {
     }
 
     private String base64Url(BigInteger value) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray());
+        byte[] bytes = value.toByteArray();
+        if (bytes.length > 1 && bytes[0] == 0) {
+            bytes = Arrays.copyOfRange(bytes, 1, bytes.length);
+        }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }
