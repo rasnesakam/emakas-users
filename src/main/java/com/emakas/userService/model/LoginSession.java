@@ -9,7 +9,8 @@ import java.util.Set;
 
 @Entity
 @Table(name = "login_session")
-@Getter @Setter
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class LoginSession extends BaseEntity {
