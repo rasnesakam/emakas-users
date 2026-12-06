@@ -84,7 +84,7 @@ On startup, the bootstrap task creates the core tenant, an admin account, a team
 ## OAuth 2.0 and OpenID Connect flow
 
 1. The client redirects the browser to `GET /oauth2/authorize`. The initial request supplies the client UUID and requested scopes. The server creates a login session and redirects the browser to the sign-in page.
-2. The sign-in form sends the username, password, and continuation URL to `POST /api/auth/sign-in`. On successful sign-in, the server sets a short-lived `AUTH-TOKEN` cookie. The browser resumes the OAuth flow using `session_id`.
+2. The sign-in form sends the username, password, and `session_id` to `POST /api/auth/sign-in`. On successful sign-in, the server sets a short-lived `AUTH-TOKEN` cookie and redirects the browser to `GET /oauth2/authorize` with the same `session_id`.
 3. The server redirects to the application's registered callback URL with `code` and `state`. The client exchanges the code via `POST /api/token/` with a PKCE verifier or a client secret. If the client requested the `openid` scope, the response includes an ID token.
 4. Send the access token in the `Authorization: Bearer <access_token>` header when calling protected APIs. You can try the same calls in Swagger UI by entering the JWT in the **Authorize** dialog.
 
