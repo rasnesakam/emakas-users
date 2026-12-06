@@ -115,31 +115,16 @@ public class AuthorizeFlowService {
         LoginSession loginSession = new LoginSession(
                 application.get(), Set.of(loginPageInput.getScope().split(Constants.Chars.ONE_SPACE)),
                 Set.of(loginPageInput.getClientId().toString()),
-                loginPageInput.getRedirectUri(), loginPageInput.getNonce(), loginPageInput.getState(), loginPageInput.getResponseType(),
+                loginPageInput.getRedirectUri(), loginPageInput.getNonce(), loginPageInput.getState(),
+                loginPageInput.getResponseType(),
                 loginPageInput.getCodeChallenge(),
                 loginPageInput.getCodeChallengeMethodString(), Duration.ofMinutes(10).toMillis());
 
         LoginSession savedLoginSession = loginSessionService.save(loginSession);
 
-        String scheme = loginPageInput.getRequest().getScheme();
-        String host = loginPageInput.getRequest().getServerName();
-        int port = loginPageInput.getRequest().getServerPort();
-
-        UriComponentsBuilder baseUri = UriComponentsBuilder.newInstance()
-                .scheme(scheme)
-                .host(host);
-
-        if ((scheme.equals("http") && port != 80) || (scheme.equals("https") && port != 443)) {
-            baseUri.port(port);
-        }
-        String fromUriString = baseUri.cloneBuilder()
-                .path("/oauth2/authorize")
-                .queryParam("session_id", savedLoginSession.getId())
-                .build()
-                .toUriString();
-        String decodedUrlString = URLDecoder.decode(fromUriString, StandardCharsets.UTF_8);
         URI redirectTo = UriComponentsBuilder.fromPath("/page/auth/login")
-                .queryParam("continue", URLEncoder.encode(decodedUrlString, StandardCharsets.UTF_8))
+                .queryParam("session_id",
+                        URLEncoder.encode(savedLoginSession.getId().toString(), StandardCharsets.UTF_8))
                 .build()
                 .encode()
                 .toUri();
