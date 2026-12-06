@@ -1,0 +1,169 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: emakas-users
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: emakas-users
+  namespace: emakas-users
+data:
+  APP_DOMAIN: iam.emakas.net
+  OIDC_BASE_URL: https://iam.emakas.net
+  DB_URL: jdbc:postgresql://postgres:5432/emakas_users
+  # Allow Hibernate to initialize the example database.
+  DB_DDL_AUTO: update
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: emakas-users
+spec:
+  clusterIP: None
+  selector:
+    app: emakas-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: emakas-users
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: emakas-postgres
+  template:
+    metadata:
+      labels:
+        app: emakas-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: emakas_users
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: emakas-database
+                  key: DB_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: emakas-database
+                  key: DB_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "$(POSTGRES_USER)", "-d", "$(POSTGRES_DB)"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emakas-users
+  namespace: emakas-users
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: emakas-users
+  template:
+    metadata:
+      labels:
+        app: emakas-users
+    spec:
+      containers:
+        - name: app
+          image: registry.example.com/emakas-users:0.0.1
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: emakas-users
+            - secretRef:
+                name: emakas-database
+            - secretRef:
+                name: emakas-app
+          startupProbe:
+            httpGet:
+              path: /.well-known/jwks.json
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /.well-known/jwks.json
+              port: http
+            periodSeconds: 5
+          volumeMounts:
+            - name: jwt-keys
+              mountPath: /run/secrets
+              readOnly: true
+      volumes:
+        - name: jwt-keys
+          secret:
+            secretName: emakas-jwt-keys
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: emakas-users
+  namespace: emakas-users
+spec:
+  selector:
+    app: emakas-users
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: emakas-users
+  namespace: emakas-users
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - iam.emakas.net
+      secretName: emakas-ingress-tls
+  rules:
+    - host: iam.emakas.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: emakas-users
+                port:
+                  name: http

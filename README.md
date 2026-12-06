@@ -81,6 +81,72 @@ On startup, the bootstrap task creates the core tenant, an admin account, a team
 ./gradlew bootJar
 ```
 
+## Run with Docker or Kubernetes
+
+Build the image once and supply settings when the container starts. Spring Boot loads
+`docker/application.yml` from `/app/config/application.yml` in the image. A placeholder
+such as `${DB_URL}` reads a runtime environment variable, and
+`${JWT_REFRESH_EXPIRATION_DAYS:7}` uses 7 days by default.
+
+```bash
+docker build -t emakas-users .
+docker run --rm -p 8080:8080 --env-file ./runtime.env \
+  --mount "type=bind,source=$PWD/keys,target=/run/secrets,readonly" \
+  emakas-users
+```
+
+Set these values in your local `runtime.env` or in your deployment environment.
+
+| Variable | Value |
+| --- | --- |
+| `DB_URL` | PostgreSQL JDBC URL reachable from the container |
+| `DB_USER`, `DB_PASSWORD` | Database credentials |
+| `JWT_SECRET` | JWT configuration secret |
+| `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH` | Paths inside the container. Default to `/run/secrets/jwt-private.pem` and `/run/secrets/jwt-public.pem`. |
+| `OIDC_BASE_URL` | Public URL of the service, such as `https://iam.example.com` |
+| `APP_DOMAIN` | Domain used for the first-party client and resource identifiers. Defaults to `localhost`. |
+| `APP_REDIRECT_URI` | First-party callback URL. Defaults to the OIDC base URL plus `/page/callback`. |
+| `SERVER_PORT` | Internal HTTP port. Defaults to 8080. |
+| `DB_DDL_AUTO` | Defaults to `validate` for a database with its schema already in place. Use `update` to initialize a local development database. |
+
+Mount the RSA PEM files under `/run/secrets` using the key filenames above.
+In Kubernetes, set the same variables with the container's `env` or `envFrom`.
+Use a ConfigMap for non-secret settings and a Secret for credentials. Mount a
+Secret containing the PEM files as a read-only volume at `/run/secrets`. The
+complete list of environment variables and defaults is in
+[`docker/application.yml`](docker/application.yml).
+
+### Kubernetes example
+
+[`kubernetes/emakas-users.example.yaml`](kubernetes/emakas-users.example.yaml)
+deploys the application and a single PostgreSQL instance with a 5 GiB persistent
+volume. The example uses the cluster's default StorageClass. Set
+`volumeClaimTemplates[].spec.storageClassName` if the cluster requires an
+explicit class. Use this example in a development or staging environment. See
+[Local setup](#local-setup) for the application's bootstrap account behavior.
+
+Replace the application image with the tag you pushed to your registry and set
+`ingressClassName` to an installed IngressClass. Point `iam.emakas.net` at the
+Ingress controller and use a TLS certificate that covers it.
+
+Prepare `database.env` with `DB_USER` and `DB_PASSWORD`, and `app.env` with
+`JWT_SECRET`. Generate the RSA PEM files as shown in [Local setup](#local-setup)
+and supply the TLS certificate and key for your hostname.
+
+```bash
+kubectl create namespace emakas-users
+kubectl -n emakas-users create secret generic emakas-database --from-env-file=database.env
+kubectl -n emakas-users create secret generic emakas-app --from-env-file=app.env
+kubectl -n emakas-users create secret generic emakas-jwt-keys \
+  --from-file=jwt-private.pem --from-file=jwt-public.pem
+kubectl -n emakas-users create secret tls emakas-ingress-tls --cert=tls.crt --key=tls.key
+kubectl apply -f kubernetes/emakas-users.example.yaml
+kubectl -n emakas-users rollout status deployment/emakas-users
+```
+
+Open `https://iam.emakas.net/page/home`. The example uses `DB_DDL_AUTO=update`
+to initialize an empty database.
+
 ## OAuth 2.0 and OpenID Connect flow
 
 1. The client redirects the browser to `GET /oauth2/authorize`. The initial request supplies the client UUID and requested scopes. The server creates a login session and redirects the browser to the sign-in page.

@@ -1,0 +1,17 @@
+.git
+.agents
+.aws
+.codex
+.gradle
+**/build
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.env
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+src/main/resources/application*
+src/test/resources/application*

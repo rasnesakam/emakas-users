@@ -1,17 +1,20 @@
-# Building
-FROM openjdk:17-jdk-slim AS build-env
+FROM node:20-bookworm-slim AS node
+
+FROM eclipse-temurin:21-jdk-noble AS build
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 WORKDIR /app
 COPY . .
-RUN ./gradlew build
+RUN ./gradlew --no-daemon bootJar
 
-# Running
-FROM openjdk:17-jdk-slim AS run-env
+FROM eclipse-temurin:21-jre-noble
 
 WORKDIR /app
-ENV APPNAME="user-service-0.0.1-SNAPSHOT.jar"
-COPY --from=build-env "/app/build/libs/${APPNAME}" "./application.jar"
+COPY --from=build /app/build/libs/user-service-0.0.1-SNAPSHOT.jar /app/application.jar
+COPY docker/application.yml /app/config/application.yml
 
-ENTRYPOINT ["java"]
-
-CMD ["-jar", "application.jar"]
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/application.jar"]
