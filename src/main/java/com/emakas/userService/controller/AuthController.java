@@ -1,10 +1,11 @@
 package com.emakas.userService.controller;
 
 import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.Charset;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.UUID;
+
+import javax.security.auth.login.LoginException;
 
 import com.emakas.userService.domain.auth.UserPrincipal;
 import com.emakas.userService.dto.Response;
@@ -88,13 +89,13 @@ public class AuthController {
     }
 
     @Operation(summary = "Sign in to a browser session", description = "Validates the username and password. On success, sets a Secure, HttpOnly, SameSite=Lax AUTH-TOKEN "
-            + "cookie that expires after 10 minutes and redirects to continue_uri. Invalid credentials redirect the browser "
-            + "to the sign-in page. The browser form can submit the CSRF token in the _csrf field.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE, schema = @Schema(implementation = SignInForm.class))), parameters = @Parameter(name = "X-XSRF-TOKEN", in = ParameterIn.HEADER, description = "Value of the XSRF-TOKEN cookie. Can be used in place of the _csrf form field."), responses = {
+            + "cookie that expires after 10 minutes and redirects to /oauth2/authorize with session_id. "
+            + "Invalid credentials redirect the browser to the sign-in page. The browser form can submit the CSRF token in the _csrf field.", requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE, schema = @Schema(implementation = SignInForm.class))), parameters = @Parameter(name = "X-XSRF-TOKEN", in = ParameterIn.HEADER, description = "Value of the XSRF-TOKEN cookie. Can be used in place of the _csrf form field."), responses = {
                     @ApiResponse(responseCode = "302", description = "Redirect based on the sign-in result", headers = {
                             @Header(name = "Location", description = "Redirect URL"),
                             @Header(name = "Set-Cookie", description = "AUTH-TOKEN cookie set on successful sign-in")
                     }, content = @Content),
-                    @ApiResponse(responseCode = "400", description = "Required parameter is missing", content = @Content),
+                    @ApiResponse(responseCode = "400", description = "Required parameter is missing or session_id is not a valid UUID", content = @Content),
                     @ApiResponse(responseCode = "403", description = "CSRF validation failed", content = @Content)
             })
     @PostMapping("/sign-in")
@@ -102,17 +103,18 @@ public class AuthController {
     public ResponseEntity<?> signIn(
             @Parameter(hidden = true) @RequestParam String username,
             @Parameter(hidden = true) @RequestParam String password,
-            @Parameter(hidden = true) @RequestParam("continue_uri") String continueUri,
+            @Parameter(hidden = true) @RequestParam("session_id") UUID sessionId,
             HttpServletRequest request,
             HttpServletResponse response) {
-        logger.info(String.format("User '%s' wants to login and continue to uri: %s", username, continueUri));
+        logger.info("User '{}' requested sign-in", username);
         URI redirectUri;
         try {
             Authentication authentication = authenticationManager
                     .authenticate(new UsernamePasswordAuthenticationToken(username, password));
             if (!authentication.isAuthenticated())
                 throw new BadCredentialsException("");
-            redirectUri = UriComponentsBuilder.fromUriString(URLDecoder.decode(continueUri, Charset.defaultCharset()))
+            redirectUri = UriComponentsBuilder.fromUriString("/oauth2/authorize")
+                    .queryParam("session_id", sessionId)
                     .build().toUri();
             Optional<User> authenticatedUser = userService.getByUserName(username);
             if (authenticatedUser.isEmpty())
@@ -133,7 +135,7 @@ public class AuthController {
                     String.format("User '%s' failed to login. Error message: %s", username, exception.getMessage()));
             redirectUri = UriComponentsBuilder.fromUriString("/page/auth/login")
                     .queryParam("error", exception.getMessage())
-                    .queryParam("continue", continueUri)
+                    .queryParam("session_id", sessionId)
                     .build()
                     .toUri();
         }
@@ -156,11 +158,11 @@ public class AuthController {
         return ResponseEntity.ok(Response.of(user.get(), "User deleted"));
     }
 
-    @Schema(name = "SignInForm", requiredProperties = { "username", "password", "continue_uri" })
+    @Schema(name = "SignInForm", requiredProperties = { "username", "password", "session_id" })
     private record SignInForm(
             String username,
             @Schema(format = "password") String password,
-            @Schema(description = "URL to continue to after successful sign-in") String continue_uri,
+            @Schema(description = "OAuth authorization session UUID") UUID session_id,
             @Schema(description = "CSRF token supplied to the sign-in form") String _csrf) {
     }
 }
