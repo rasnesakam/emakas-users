@@ -4,7 +4,9 @@ import com.emakas.userService.domain.auth.UserPrincipal;
 import com.emakas.userService.dto.TokenIntrospectionDto;
 import com.emakas.userService.mappers.TokenIntrospectionMapper;
 import com.emakas.userService.model.*;
+import com.emakas.userService.repository.RevokedTokenRepository;
 import com.emakas.userService.repository.UserTokenRepository;
+import com.emakas.userService.shared.Constants;
 import com.emakas.userService.shared.RequestUtils;
 import com.emakas.userService.shared.TokenManager;
 import com.emakas.userService.shared.enums.TokenVerificationStatus;
@@ -16,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -23,15 +26,17 @@ import java.util.*;
 public class TokenService {
     private final UserTokenRepository userTokenRepository;
     private final TokenManager tokenManager;
+    private final RevokedTokenRepository revokedTokens;
     private final TokenIntrospectionMapper tokenIntrospectionMapper;
     private final Logger logger = LoggerFactory.getLogger(TokenService.class);
     private final String appDomainName;
 
     @Autowired
     public TokenService(UserTokenRepository repository, TokenManager tokenManager,
-            TokenIntrospectionMapper tokenIntrospectionMapper, @Value("${app.domain}") String appDomainName) {
+            TokenIntrospectionMapper tokenIntrospectionMapper, RevokedTokenRepository revokedTokens, @Value("${app.domain}") String appDomainName) {
         this.userTokenRepository = repository;
         this.tokenManager = tokenManager;
+        this.revokedTokens = revokedTokens;
         this.tokenIntrospectionMapper = tokenIntrospectionMapper;
         this.appDomainName = appDomainName;
     }
@@ -46,32 +51,45 @@ public class TokenService {
         return userTokenRepository.findById(jti);
     }
 
-    @CachePut(value = "token_blacklist", key = "#token.jti")
-    public boolean invalidateToken(Token token) {
-        return true;
+    @Transactional
+    public void revokeTokens(String... tokens) {
+        Set<UUID> ids = new TreeSet<>();
+        for (String token : tokens) {
+            if (token != null && tokenManager.verifyJwtToken(token) == TokenVerificationStatus.SUCCESS) {
+                ids.addAll(revocationIds(token));
+            }
+        }
+        ids.forEach(revokedTokens::revoke);
     }
 
-    @Cacheable(value = "token_blacklist", key = "#token.jti")
-    public boolean isTokenInBlacklist(Token token) {
-        return false;
+    public boolean isLoginRevoked(UUID loginId) {
+        return revokedTokens.existsById(loginId);
     }
 
-    @Cacheable(value = "introspection", key = "#token", unless = "#result == null || #result.active == false")
+    private Set<UUID> revocationIds(String token) {
+        Set<UUID> ids = new HashSet<>();
+        tokenManager.getTokenClaim(token, "jti", String.class).map(UUID::fromString).ifPresent(ids::add);
+        tokenManager.getTokenClaim(token, Constants.JwtClaims.RefreshTokenClaims.USER_LOGIN, String.class)
+                .map(UUID::fromString).ifPresent(ids::add);
+        return ids;
+    }
+
     public Optional<TokenIntrospectionDto> introspect(String token) {
-        TokenVerificationStatus verificationStatus = tokenManager.verifyJwtToken(token);
-        if (verificationStatus == TokenVerificationStatus.SUCCESS) {
-            AccessToken accessToken = tokenManager.parseAccessToken(token);
+        if (verifyToken(token) != TokenVerificationStatus.SUCCESS)
+            return Optional.empty();
+        return parseTokenAsAccessToken(token).map(accessToken -> {
             TokenIntrospectionDto introspectionDtoValue = tokenIntrospectionMapper.toIntrospection(accessToken);
             introspectionDtoValue.setActive(true);
-            return Optional.of(introspectionDtoValue);
-        }
-        return Optional.<TokenIntrospectionDto>empty();
+            return introspectionDtoValue;
+        });
     }
 
-    public AccessToken createUserAccessToken(User user, String[] audiences, String[] scopes,
-            Application requestedClient) {
-        AccessToken token = tokenManager.createAccessToken(user, requestedClient, audiences, scopes);
-        return userTokenRepository.save(token);
+    public AccessToken createUserAccessToken(UserLogin userLogin, String[] audiences, String[] scopes) {
+        AccessToken token = tokenManager.createAccessToken(userLogin.getLoggedUser(), userLogin.getRequestedClient(),
+                audiences, scopes);
+        AccessToken savedToken = userTokenRepository.save(token);
+        savedToken.setUserLoginId(userLogin.getId());
+        return savedToken;
     }
 
     public RefreshToken createUserRefreshToken(UserLogin userLogin) {
@@ -125,7 +143,11 @@ public class TokenService {
     }
 
     public TokenVerificationStatus verifyToken(String token) {
-        return tokenManager.verifyJwtToken(token);
+        TokenVerificationStatus status = tokenManager.verifyJwtToken(token);
+        if (status != TokenVerificationStatus.SUCCESS)
+            return status;
+        Set<UUID> ids = revocationIds(token);
+        return !ids.isEmpty() && revokedTokens.existsByIdIn(ids) ? TokenVerificationStatus.FAILED : status;
     }
 
     public Optional<AccessToken> parseTokenAsAccessToken(String token) {

@@ -28,6 +28,9 @@ public class AccessToken extends Token {
     @Column
     private String sub;
 
+    @Transient
+    private UUID userLoginId;
+
     @Enumerated(EnumType.STRING)
     private PrincipalType principalType;
 

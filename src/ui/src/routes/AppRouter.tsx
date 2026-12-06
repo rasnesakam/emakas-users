@@ -21,7 +21,6 @@ export function AppRouter (){
                 <Route path={"auth"}>
                     <Route element={<AuthLayout/>}>
                         <Route path={"login"} element={<LoginPage/>}/>
-                        <Route path={"logout"} element={<UnderConstruction/>}/>
                         <Route path={"sign-up"} element={<UnderConstruction/>}/>
                     </Route>
                 </Route>

@@ -4,10 +4,13 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import com.emakas.userService.model.AccessToken;
 import com.emakas.userService.model.Application;
 import com.emakas.userService.model.LoginSession;
 import com.emakas.userService.model.User;
 import com.emakas.userService.model.UserLogin;
+import com.emakas.userService.repository.RevokedTokenRepository;
+import com.emakas.userService.service.TokenService;
 import com.emakas.userService.shared.enums.TokenVerificationStatus;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -17,9 +20,17 @@ import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -48,7 +59,7 @@ class TokenManagerTest {
         RsaKeyFactory keyFactory = mock(RsaKeyFactory.class);
         when(keyFactory.getPublicKey()).thenReturn(publicKey);
         when(keyFactory.getPrivateKey()).thenReturn(privateKey);
-        tokenManager = new TokenManager(ISSUER, "unused-test-secret", 300, 7, 300, ISSUER, keyFactory, null);
+        tokenManager = new TokenManager(ISSUER, "unused-test-secret", 300, 7, 300, keyFactory);
     }
 
     @Test
@@ -128,6 +139,46 @@ class TokenManagerTest {
 
         assertEquals(TokenVerificationStatus.FAILED,
                 tokenManager.verifyJwtToken(token, null, new String[]{SCOPE, "users:write"}));
+    }
+
+    @Test
+    void revokingRefreshTokenRejectsAccessTokensFromTheSameLogin() {
+        RevokedTokenRepository repository = mock(RevokedTokenRepository.class);
+        Set<UUID> revoked = new HashSet<>();
+        doAnswer(invocation -> {
+            revoked.add(invocation.getArgument(0));
+            return null;
+        }).when(repository).revoke(any(UUID.class));
+        when(repository.existsByIdIn(anyCollection()))
+                .thenAnswer(invocation -> invocation.<Set<UUID>>getArgument(0).stream().anyMatch(revoked::contains));
+        TokenService service = new TokenService(null, tokenManager, null, repository, ISSUER);
+
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        Application client = new Application();
+        client.setId(UUID.randomUUID());
+        UserLogin login = new UserLogin();
+        login.setId(UUID.randomUUID());
+
+        AccessToken access = tokenManager.createAccessToken(user, client, new String[]{AUDIENCE}, new String[]{SCOPE});
+        access.setJti(UUID.randomUUID());
+        access.setUserLoginId(login.getId());
+        String accessJwt = tokenManager.serializeAccessToken(access);
+        var refresh = tokenManager.createRefreshToken(login);
+        refresh.setJti(UUID.randomUUID());
+        String refreshJwt = tokenManager.serializeRefreshToken(refresh);
+        String unrelatedJwt = tokenManager.createCustomToken(Map.of());
+
+        assertEquals(TokenVerificationStatus.SUCCESS, service.verifyToken(accessJwt));
+        assertEquals(TokenVerificationStatus.SUCCESS, service.verifyToken(refreshJwt));
+        assertThrows(IllegalArgumentException.class, () -> tokenManager.parseRefreshToken(accessJwt));
+
+        service.revokeTokens(refreshJwt);
+
+        assertEquals(TokenVerificationStatus.FAILED, service.verifyToken(accessJwt));
+        assertEquals(TokenVerificationStatus.FAILED, service.verifyToken(refreshJwt));
+        assertTrue(service.introspect(accessJwt).isEmpty());
+        assertEquals(TokenVerificationStatus.SUCCESS, service.verifyToken(unrelatedJwt));
     }
 
     private static JWTCreator.Builder tokenBuilder() {

@@ -136,6 +136,8 @@ public class TokenManager implements Serializable {
     public String serializeAccessToken(AccessToken accessToken) {
         JWTCreator.Builder builder = getTokenBuilder(accessToken);
         builder.withSubject(accessToken.getSub());
+        if (accessToken.getUserLoginId() != null)
+            builder.withClaim(Constants.JwtClaims.RefreshTokenClaims.USER_LOGIN, accessToken.getUserLoginId().toString());
         builder.withAudience(accessToken.getAud().toArray(String[]::new));
         builder.withClaim(Constants.JwtClaims.AccessTokenClaims.SCOPE, accessToken.getScope().stream().toList());
         builder.withClaim(Constants.JwtClaims.AccessTokenClaims.PRINCIPAL_TYPE,
@@ -215,7 +217,8 @@ public class TokenManager implements Serializable {
         DecodedJWT decodedJWT = JWT.decode(token);
 
         parseBaseClaims(refreshToken, decodedJWT);
-        if (!decodedJWT.getClaims().containsKey(Constants.JwtClaims.RefreshTokenClaims.USER_LOGIN))
+        if (decodedJWT.getClaims().containsKey(Constants.JwtClaims.AccessTokenClaims.PRINCIPAL_TYPE)
+                || !decodedJWT.getClaims().containsKey(Constants.JwtClaims.RefreshTokenClaims.USER_LOGIN))
             throw new IllegalArgumentException(
                     String.format("%s is not set for token", Constants.JwtClaims.RefreshTokenClaims.USER_LOGIN));
         UserLogin userLogin = new UserLogin();

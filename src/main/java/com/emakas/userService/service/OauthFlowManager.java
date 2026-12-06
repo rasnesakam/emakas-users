@@ -56,15 +56,15 @@ public class OauthFlowManager {
      *         tokens
      */
     private ResponseEntity<TokenResponseDto> getTokenResponseFromUserLogin(UserLogin userLogin) {
-        if (Instant.now().isAfter(Instant.ofEpochSecond(userLogin.getExpirationDateInSeconds())))
+        if (Instant.now().isAfter(Instant.ofEpochSecond(userLogin.getExpirationDateInSeconds()))
+                || tokenService.isLoginRevoked(userLogin.getId()))
             return ResponseEntity.badRequest().build();
         User loggedUser = userLogin.getLoggedUser();
         Application requestedClient = userLogin.getRequestedClient();
         AccessToken accessToken = tokenService.createUserAccessToken(
-                loggedUser,
+                userLogin,
                 userLogin.getAuthorizedAudiences().toArray(String[]::new),
-                userPermissionService.modifyScopesByUserPrivillage(loggedUser, userLogin.getAuthorizedScopes()),
-                requestedClient);
+                userPermissionService.modifyScopesByUserPrivillage(loggedUser, userLogin.getAuthorizedScopes()));
         RefreshToken refreshToken = tokenService.createUserRefreshToken(userLogin);
         IdToken idToken = null;
         if (userLogin.getAuthorizedScopes().contains(Constants.SCOPE_OPENID)) {
@@ -140,8 +140,7 @@ public class OauthFlowManager {
                 User user = userLogin.getLoggedUser();
                 String[] audiences = userLogin.getAuthorizedAudiences().toArray(new String[0]);
                 String[] scopes = userPermissionService.modifyScopesByUserPrivillage(user, userLogin.getAuthorizedScopes());
-                AccessToken newAccessToken = tokenService.createUserAccessToken(user, audiences, scopes,
-                        userLogin.getRequestedClient());
+                AccessToken newAccessToken = tokenService.createUserAccessToken(userLogin, audiences, scopes);
                 return getTokenResponseDtoResponseEntity(user, newAccessToken, refreshToken, null);
             }
 

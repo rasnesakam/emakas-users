@@ -132,6 +132,29 @@ export async function getToken(grantType: GrantType, {clientId, redirectUri, cod
     throw new Error(`${fetchResponse.status} - ${fetchResponse.statusText}`);
 }
 
+export async function logout(auth: Authentication): Promise<void> {
+    if (!getCookie("XSRF-TOKEN")) {
+        await fetch(window.location.pathname, {cache: "no-store"});
+    }
+    const csrf = getCookie("XSRF-TOKEN");
+    if (!csrf)
+        throw new Error("CSRF token is missing");
+
+    const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-XSRF-TOKEN": csrf
+        },
+        body: JSON.stringify({
+            accessToken: auth.access_token,
+            refreshToken: auth.refresh_token
+        })
+    });
+    if (!response.ok)
+        throw new Error("Logout failed");
+}
+
 export async function validateToken(token: string): Promise<boolean> {
     const fetchOptions: RequestInit = {
         method: "GET",

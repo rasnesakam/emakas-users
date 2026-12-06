@@ -31,6 +31,7 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -51,6 +52,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -140,6 +142,34 @@ public class AuthController {
                     .toUri();
         }
         return ResponseEntity.status(HttpStatus.FOUND).header("Location", redirectUri.toString()).build();
+    }
+
+    @Operation(summary = "Sign out of the browser session",
+            security = @SecurityRequirement(name = "csrfHeader"),
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "Browser session ended"),
+                    @ApiResponse(responseCode = "403", description = "CSRF validation failed")
+            })
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestBody LogoutRequest tokens,
+            @CookieValue(name = Constants.AUTH_COOKIE_PARAMETER, required = false) String signInToken,
+            HttpServletRequest request) {
+        tokenService.revokeTokens(tokens.accessToken(), tokens.refreshToken(), signInToken);
+        HttpSession session = request.getSession(false);
+        if (session != null)
+            session.invalidate();
+
+        ResponseCookie expiredCookie = ResponseCookie.from(Constants.AUTH_COOKIE_PARAMETER, "")
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .maxAge(Duration.ZERO)
+                .sameSite("Lax")
+                .build();
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, expiredCookie.toString()).build();
+    }
+
+    public record LogoutRequest(String accessToken, String refreshToken) {
     }
 
     @Operation(summary = "Delete a user by UUID", description = "Finds the user by UUID, deletes the user, and returns the deleted record. The current security chain "

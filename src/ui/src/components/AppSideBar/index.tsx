@@ -27,10 +27,32 @@ import {
     Users
 } from "lucide-react";
 import {Link} from "react-router";
+import {useState} from "react";
+import {logout, registerLocalAuthentication, retrieveLocalAuthentication} from "@services/auth";
+import {openAlert} from "@utils/openAlert";
 
 export function AppSideBar() {
     const { toggleSidebar } = useSidebar()
     const {auth} = useAuthContext();
+    const [isSigningOut, setIsSigningOut] = useState(false);
+
+    async function signOut() {
+        const credentials = retrieveLocalAuthentication() ?? auth;
+        if (!credentials || isSigningOut)
+            return;
+
+        setIsSigningOut(true);
+        try {
+            await logout(credentials);
+            registerLocalAuthentication(undefined);
+            window.location.replace("/page");
+        } catch {
+            setIsSigningOut(false);
+            await openAlert("Oturum kapatılamadı. Lütfen tekrar deneyin.");
+        }
+    }
+
+
     return <Sidebar collapsible="icon">
         <SidebarHeader>
             <SidebarMenu>
@@ -97,7 +119,7 @@ export function AppSideBar() {
                            <DropdownMenuItem>
                                <CircleUserRound /> <span>Account</span>
                            </DropdownMenuItem>
-                           <DropdownMenuItem>
+                           <DropdownMenuItem disabled={isSigningOut} onSelect={signOut}>
                                <LogOut /> <span>Sign out</span>
                            </DropdownMenuItem>
                        </DropdownMenuContent>

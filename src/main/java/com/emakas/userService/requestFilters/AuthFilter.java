@@ -93,7 +93,6 @@ public class AuthFilter extends OncePerRequestFilter {
         if (tokenVerificationStatus != TokenVerificationStatus.SUCCESS)
             return Optional.empty();
         return tokenService.parseTokenAsAccessToken(token)
-                .filter(t -> !tokenService.isTokenInBlacklist(t))
                 .map(userPrincipalMapper::fromUserToken)
                 .map(JwtAuthentication::new);
     }
