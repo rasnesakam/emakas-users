@@ -10,6 +10,7 @@ import com.emakas.userService.dto.ResourceDto;
 import com.emakas.userService.dto.Response;
 import com.emakas.userService.mappers.ResourceDtoMapper;
 import com.emakas.userService.model.Resource;
+import com.emakas.userService.model.Tenant;
 import com.emakas.userService.model.User;
 import com.emakas.userService.service.ResourcePermissionService;
 import com.emakas.userService.service.ResourceService;
@@ -82,17 +83,38 @@ public class ResourcesController {
 
     @Operation(
         summary = "Save a resource",
-        description = "Saves the resource in the request body and returns its DTO. Requires self:write permission.",
+        description = "Creates a resource under the current user's tenant or updates an existing resource. Requires self:write permission.",
         security = @SecurityRequirement(name = "bearerAuth"),
         responses = {
             @ApiResponse(responseCode = "200",
-                    description = "Saved resource")
+                    description = "Saved resource"),
+            @ApiResponse(responseCode = "401",
+                    description = "Current user's tenant was not found"),
+            @ApiResponse(responseCode = "404",
+                    description = "Resource was not found")
         }
     )
     @PostMapping("save")
     @PreAuthorize("hasPermission(#RSC_RESOURCES, 'self:write')")
     public ResponseEntity<Response<ResourceDto>> save(@RequestBody ResourceDto resourceDto) {
-        Resource resource = resourceDtoMapper.toResource(resourceDto);
+        Resource resource;
+        if (resourceDto.getId() == null) {
+            Optional<Tenant> tenant = securityContextManager.getCurrentTenant();
+            if (tenant.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Response.of("Current user's tenant was not found"));
+            }
+            resource = resourceDtoMapper.toResource(resourceDto);
+            resource.setTenant(tenant.get());
+        } else {
+            Optional<Resource> existingResource = resourceService.getById(resourceDto.getId());
+            if (existingResource.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Response.of("Resource not found"));
+            }
+            resource = existingResource.get();
+            resource.setName(resourceDto.getName());
+            resource.setDescription(resourceDto.getDescription());
+            resource.setUri(resourceDto.getUri());
+        }
         Resource savedResource = resourceService.save(resource);
         return ResponseEntity.ok(Response.of(resourceDtoMapper.toResourceDto(savedResource)));
     }
