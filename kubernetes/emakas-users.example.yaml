@@ -150,12 +150,10 @@ kind: Ingress
 metadata:
   name: emakas-users
   namespace: emakas-users
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
 spec:
   ingressClassName: traefik
-  tls:
-    - hosts:
-        - iam.emakas.net
-      secretName: emakas-ingress-tls
   rules:
     - host: iam.emakas.net
       http:
