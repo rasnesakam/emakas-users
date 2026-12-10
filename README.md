@@ -28,6 +28,9 @@ Save the example below as `src/main/resources/application-local.yml`. Set enviro
 
 ```yaml
 app:
+  bootstrap-admin:
+    username: "${BOOTSTRAP_ADMIN_USERNAME:admin}"
+    password: "${BOOTSTRAP_ADMIN_PASSWORD:}"
   domain: localhost
   redirect_uri: http://localhost:8080/page/callback
 
@@ -62,7 +65,7 @@ oidc:
   subject-types-supported: [public]
 ```
 
-Set `DB_USER`, `DB_PASSWORD`, and `JWT_SECRET` in your environment, then start the project.
+Set `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, and `BOOTSTRAP_ADMIN_PASSWORD` in your environment, then start the project.
 
 ```bash
 export JWT_PRIVATE_KEY_PATH="$PWD/jwt-private.pem"
@@ -74,7 +77,9 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 - Swagger UI at `http://localhost:8080/swagger-ui/index.html`
 - OpenAPI JSON at `http://localhost:8080/v3/api-docs`
 
-On startup, the bootstrap task creates the core tenant, an admin account, a team, resources, and a first-party OAuth client. The current bootstrap task uses a fixed admin password and logs it. Use this setup in an isolated development environment. To sign in from a browser, use HTTPS or a local context that supports the `Secure` attribute on the `AUTH-TOKEN` cookie.
+On first startup, `InitializeRootVariables` creates the core tenant, admin account, team, resources, and first-party OAuth client. It reads `app.bootstrap-admin.username` and `app.bootstrap-admin.password` from `application.yml`. The username defaults to `admin` and can be overridden with `BOOTSTRAP_ADMIN_USERNAME`. Set `BOOTSTRAP_ADMIN_PASSWORD` before initializing an empty database. Use a unique password of at most 72 UTF-8 bytes. The bootstrap settings only apply to the initial setup.
+
+Signed-in users can open **Account** at `/page/account` and change their own password by entering their current password. The new password takes effect for subsequent sign-ins. To sign in from a browser, use HTTPS or a local context that supports the `Secure` attribute on the `AUTH-TOKEN` cookie.
 
 ```bash
 ./gradlew test
@@ -102,6 +107,8 @@ Set these values in your local `runtime.env` or in your deployment environment.
 | `DB_URL` | PostgreSQL JDBC URL reachable from the container |
 | `DB_USER`, `DB_PASSWORD` | Database credentials |
 | `JWT_SECRET` | JWT configuration secret |
+| `BOOTSTRAP_ADMIN_USERNAME` | Initial admin username. Defaults to `admin`. |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Initial admin password. Required when initializing an empty database. |
 | `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH` | Paths inside the container. Default to `/run/secrets/jwt-private.pem` and `/run/secrets/jwt-public.pem`. |
 | `OIDC_BASE_URL` | Public URL of the service, such as `https://iam.example.com` |
 | `APP_DOMAIN` | Domain used for the first-party client and resource identifiers. Defaults to `localhost`. |
@@ -130,7 +137,7 @@ Replace the application image with the tag you pushed to your registry and set
 Ingress controller and use a TLS certificate that covers it.
 
 Prepare `database.env` with `DB_USER` and `DB_PASSWORD`, and `app.env` with
-`JWT_SECRET`. Generate the RSA PEM files as shown in [Local setup](#local-setup)
+`JWT_SECRET` and `BOOTSTRAP_ADMIN_PASSWORD`. Generate the RSA PEM files as shown in [Local setup](#local-setup)
 and supply the TLS certificate and key for your hostname.
 
 ```bash

@@ -2,6 +2,9 @@ server:
   port: "${SERVER_PORT:8080}"
 
 app:
+  bootstrap-admin:
+    username: "${BOOTSTRAP_ADMIN_USERNAME:admin}"
+    password: "${BOOTSTRAP_ADMIN_PASSWORD:}"
   domain: "${APP_DOMAIN:localhost}"
   redirect_uri: "${APP_REDIRECT_URI:${oidc.base-url}/page/callback}"
 

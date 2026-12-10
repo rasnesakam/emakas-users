@@ -2,7 +2,6 @@ package com.emakas.userService.cmdRunner;
 
 import com.emakas.userService.model.*;
 import com.emakas.userService.service.*;
-import com.emakas.userService.shared.StringUtils;
 import com.emakas.userService.shared.enums.AccessModifier;
 import com.emakas.userService.shared.enums.PermissionScope;
 import com.emakas.userService.shared.enums.PermissionTargetType;
@@ -13,7 +12,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,8 @@ public class InitializeRootVariables implements CommandLineRunner {
     private final ResourceService resourceService;
     private final String appDomainName;
     private final String appRedirectUri;
+    private final String adminUsername;
+    private final String adminPassword;
     private final Map<String, Resource> resourceMap;
     private final ApplicationService applicationService;
     private final TenantsService tenantsService;
@@ -43,6 +46,8 @@ public class InitializeRootVariables implements CommandLineRunner {
             ResourceService resourceService,
             @Value("${app.domain}") String appDomainName,
             @Value("${app.redirect_uri}") String appRedirectUri,
+            @Value("${app.bootstrap-admin.username:admin}") String adminUsername,
+            @Value("${app.bootstrap-admin.password:}") String adminPassword,
             Map<String, Resource> resourceMap,
             ApplicationService applicationService, TenantsService tenantsService) {
         this.userService = userService;
@@ -54,6 +59,8 @@ public class InitializeRootVariables implements CommandLineRunner {
         this.resourceMap = resourceMap;
         this.applicationService = applicationService;
         this.appRedirectUri = appRedirectUri;
+        this.adminUsername = adminUsername;
+        this.adminPassword = adminPassword;
         this.tenantsService = tenantsService;
     }
 
@@ -71,23 +78,25 @@ public class InitializeRootVariables implements CommandLineRunner {
         tenantsService.save(tenant);
     }
 
-    public User createAdminUserIfNotExists(Tenant tenant){
-        Optional<User> user = userService.getByUserName("admin");
+    public User createAdminUserIfNotExists(Tenant tenant) {
+        Optional<User> user = userService.getByUserName(adminUsername);
         if (user.isEmpty()) {
+            if (adminUsername.isBlank() || adminUsername.length() > 30) {
+                throw new IllegalStateException("app.bootstrap-admin.username must contain 1 to 30 characters");
+            }
+            if (adminPassword.isBlank() || adminPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+                throw new IllegalStateException("Set app.bootstrap-admin.password to a non-blank password of at most 72 UTF-8 bytes");
+            }
             User adminUser = new User();
-            adminUser.setUserName("admin");
+            adminUser.setUserName(adminUsername);
             adminUser.setName("Admin");
             adminUser.setSurname("User");
-            // String password = StringUtils.getRandomString(16);
-            String password = "1234";
-            adminUser.setPassword(passwordEncoder.encode(password));
+            adminUser.setPassword(passwordEncoder.encode(adminPassword));
             adminUser.setTenant(tenant);
             adminUser = userService.save(adminUser);
             logger.info("Created admin user with username: {}", adminUser.getUserName());
-            logger.info("Created admin user with password: {}", password);
             return adminUser;
         }
-        System.out.println("Admin user already exists");
         return user.get();
     }
 
@@ -107,9 +116,9 @@ public class InitializeRootVariables implements CommandLineRunner {
         return firstPartyApp.get();
     }
 
-    public Team createCoreTeamIfNotExists(User lead, Tenant tenant){
+    public Team createCoreTeamIfNotExists(User lead, Tenant tenant) {
         Optional<Team> coreTeam = teamService.getByName("Core Team");
-        if (coreTeam.isEmpty()){
+        if (coreTeam.isEmpty()) {
             Team team = new Team();
             team.setName("Core Team");
             team.setLead(lead);
@@ -118,12 +127,14 @@ public class InitializeRootVariables implements CommandLineRunner {
         }
         return coreTeam.get();
     }
-    public Collection<Resource> createDefaultResources(Tenant tenant){
+
+    public Collection<Resource> createDefaultResources(Tenant tenant) {
         Stream<Resource> resources = resourceMap.values().stream().peek(res -> res.setTenant(tenant));
         resources = resources.map(resourceService::save);
         return resources.collect(Collectors.toSet());
     }
-    public void assignAdminPermissions(User user, Collection<Resource> resources){
+
+    public void assignAdminPermissions(User user, Collection<Resource> resources) {
         resources.forEach(resource -> {
             ResourcePermission resourcePermission = new ResourcePermission();
             resourcePermission.setUser(user);
@@ -131,11 +142,12 @@ public class InitializeRootVariables implements CommandLineRunner {
             resourcePermission.setResource(resource);
             resourcePermission.setPermissionScope(PermissionScope.GLOBAL);
             resourcePermission.setAccessModifier(AccessModifier.READ_WRITE);
-            logger.info(String.format("Assigning Role '%s' to user '%s'",resource.getUri(), user.getUserName()));
+            logger.info(String.format("Assigning Role '%s' to user '%s'", resource.getUri(), user.getUserName()));
             resourcePermissionService.save(resourcePermission);
         });
     }
-    public void assignAdminPermissionsToTeam(Team team, Collection<Resource> resources){
+
+    public void assignAdminPermissionsToTeam(Team team, Collection<Resource> resources) {
         resources.parallelStream().forEach(resource -> {
             ResourcePermission resourcePermission = new ResourcePermission();
             resourcePermission.setTeam(team);
@@ -148,9 +160,19 @@ public class InitializeRootVariables implements CommandLineRunner {
     }
 
     @Override
-    public void run(String... args) throws Exception {
-        logger.info("Creating default tenant");
-        Tenant tenant = createBaseTenant();
+    @Transactional
+    public void run(String... args) {
+        boolean initialized = applicationService.getByUri(appDomainName)
+                .map(Application::getTenant)
+                .map(Tenant::getOwnerId)
+                .isPresent();
+        if (initialized) {
+            return;
+        }
+
+        Tenant tenant = userService.getByUserName(adminUsername)
+                .map(User::getTenant)
+                .orElseGet(this::createBaseTenant);
         logger.info("Creating Admin User");
         User admin = createAdminUserIfNotExists(tenant);
         logger.info("Creating Core Team");
@@ -160,7 +182,7 @@ public class InitializeRootVariables implements CommandLineRunner {
         logger.info("Creating first party App");
         Application app = createFirstPartyAppIfNotExists(tenant);
         logger.info("Assigning roles to admin user");
-        assignAdminPermissions(admin,appResources);
+        assignAdminPermissions(admin, appResources);
         logger.info("Assigning admin as owner of the tenant: ".concat(tenant.getName()));
         assignAdminToTenant(admin, tenant);
     }
