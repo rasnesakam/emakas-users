@@ -116,8 +116,8 @@ export function AppSideBar() {
                            side="top"
                            className="w-[--radix-popper-anchor-width]"
                        >
-                           <DropdownMenuItem>
-                               <CircleUserRound /> <span>Account</span>
+                           <DropdownMenuItem asChild>
+                               <Link to="/page/account"><CircleUserRound /> <span>Account</span></Link>
                            </DropdownMenuItem>
                            <DropdownMenuItem disabled={isSigningOut} onSelect={signOut}>
                                <LogOut /> <span>Sign out</span>
