@@ -6,19 +6,23 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import com.emakas.userService.domain.auth.UserPrincipal;
 import com.emakas.userService.dto.UserReadDto;
 import com.emakas.userService.dto.UserWriteDto;
 import com.emakas.userService.mappers.UserDtoMapper;
 import com.emakas.userService.model.User;
 import com.emakas.userService.service.UserService;
+import com.emakas.userService.shared.enums.PrincipalType;
+import com.emakas.userService.shared.enums.TokenType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Objects;
 import java.util.Optional;
 
 @RestController
@@ -31,6 +35,20 @@ public class UserController {
     public UserController(UserService userService) {
         this.userService = userService;
     }
+
+    @PutMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@AuthenticationPrincipal UserPrincipal principal,
+                               @RequestBody PasswordChangeRequest request) {
+        if (principal == null || principal.getUserId() == null
+                || principal.getTokenType() != TokenType.ACCESS_TOKEN
+                || principal.getPrincipalType() != PrincipalType.USER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        userService.changePassword(principal.getUserId(), request.currentPassword(), request.newPassword());
+    }
+
+    public record PasswordChangeRequest(String currentPassword, String newPassword) {}
 
     @Operation(
         summary = "Get the signed-in user's profile",
