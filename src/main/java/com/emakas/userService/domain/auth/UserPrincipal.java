@@ -1,5 +1,6 @@
 package com.emakas.userService.domain.auth;
 
+import com.emakas.userService.shared.enums.PrincipalType;
 import com.emakas.userService.shared.enums.TokenType;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -19,4 +20,5 @@ public class UserPrincipal {
     String email;
     Set<String> authorities;
     TokenType tokenType;
+    PrincipalType principalType;
 }

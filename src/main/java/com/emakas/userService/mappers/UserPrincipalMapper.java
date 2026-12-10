@@ -25,6 +25,7 @@ public interface UserPrincipalMapper {
     @Mapping(target = "email", source = "email")
     @Mapping(target = "userId", source = "id")
     @Mapping(target = "authorities", ignore = true)
+    @Mapping(target = "principalType", ignore = true)
     @Mapping(target = "tokenType", ignore = true)
     public UserPrincipal fromUser(User user);
 }

@@ -34,17 +34,15 @@ import java.util.List;
 @EnableMethodSecurity(prePostEnabled = true)
 public class WebSecurityConfig {
 
-    private final UserService userService;
     private final AuthFilter authFilter;
 
     @Autowired
-    public WebSecurityConfig(UserService userService, AuthFilter authFilter) {
+    public WebSecurityConfig(AuthFilter authFilter) {
         this.authFilter = authFilter;
-        this.userService = userService;
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(HttpSecurity http, PasswordEncoder passwordEncoder) throws Exception {
+    public AuthenticationManager authenticationManager(HttpSecurity http, UserService userService, PasswordEncoder passwordEncoder) throws Exception {
         AuthenticationManagerBuilder builder = http.getSharedObject(AuthenticationManagerBuilder.class);
         builder.userDetailsService(userService).passwordEncoder(passwordEncoder);
         return builder.build();
