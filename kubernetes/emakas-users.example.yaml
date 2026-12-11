@@ -99,9 +99,11 @@ spec:
       labels:
         app: emakas-users
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: app
-          image: registry.example.com/emakas-users:0.0.1
+          image: docker.io/library/emakas-users:0.0.1
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
@@ -131,6 +133,11 @@ spec:
         - name: jwt-keys
           secret:
             secretName: emakas-jwt-keys
+            items:
+              - key: private.pem
+                path: jwt-private.pem
+              - key: public.pem
+                path: jwt-public.pem
 ---
 apiVersion: v1
 kind: Service
