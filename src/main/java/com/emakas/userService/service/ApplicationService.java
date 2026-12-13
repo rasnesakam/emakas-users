@@ -17,6 +17,7 @@ import java.util.UUID;
 public class ApplicationService extends CoreService<Application, UUID> {
     private final ApplicationRepository applicationRepository;
     private final PasswordEncoder passwordEncoder;
+
     @Autowired
     public ApplicationService(ApplicationRepository repository, PasswordEncoder passwordEncoder) {
         super(repository);
@@ -31,12 +32,13 @@ public class ApplicationService extends CoreService<Application, UUID> {
     public Optional<Application> getByUri(String applicationUri) {
         return applicationRepository.findByUri(applicationUri);
     }
+
     public Optional<Application> getByRedirectUri(String redirectUri) {
         return applicationRepository.findByRedirectUri(redirectUri);
     }
 
     public String generateClientSecret(Application application) {
-        String randomString = StringUtils.getRandomString(64);
+        String randomString = StringUtils.generateSecretKey();
         String encodedRandomString = passwordEncoder.encode(randomString);
         application.setClientSecret(encodedRandomString);
         applicationRepository.save(application);
